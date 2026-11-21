@@ -66,7 +66,7 @@ use input_event::{Event, KeyboardEvent, PointerEvent};
 use crate::{CaptureError, CaptureEvent};
 
 use super::{
-    Capture, Position,
+    CORNER_SIZE, Capture, Position,
     error::{LayerShellCaptureCreationError, WaylandBindError},
 };
 
@@ -161,9 +161,15 @@ impl Window {
         log::debug!("creating window output: {output:?}, size: {size:?}");
         let g = &state.globals;
 
-        let (width, height) = match pos {
-            Position::Left | Position::Right => (1, size.1 as u32),
-            Position::Top | Position::Bottom => (size.0 as u32, 1),
+        // a 1px line along the edge: the whole edge, or for a corner
+        // only the end of the left / right edge next to the corner
+        let length = |full: i32| match pos.is_corner() {
+            true => CORNER_SIZE.min(full) as u32,
+            false => full as u32,
+        };
+        let (width, height) = match pos.edge() {
+            Position::Left | Position::Right => (1, length(size.1)),
+            _ => (length(size.0), 1),
         };
         let mut file = tempfile::tempfile().unwrap();
         draw(&mut file, (width, height));
@@ -189,12 +195,17 @@ impl Window {
             qh,
             (),
         );
-        let anchor = match pos {
-            Position::Left => Anchor::Left,
-            Position::Right => Anchor::Right,
-            Position::Top => Anchor::Top,
-            Position::Bottom => Anchor::Bottom,
-        };
+        // an edge is anchored to its side, a corner to both of its sides
+        let anchor = pos.edges().iter().fold(Anchor::empty(), |anchor, e| {
+            anchor
+                | match e {
+                    Position::Left => Anchor::Left,
+                    Position::Right => Anchor::Right,
+                    Position::Top => Anchor::Top,
+                    Position::Bottom => Anchor::Bottom,
+                    _ => Anchor::empty(),
+                }
+        });
 
         layer_surface.set_anchor(anchor);
         layer_surface.set_size(width, height);
@@ -232,6 +243,7 @@ fn get_edges(outputs: &[Output], pos: Position) -> Vec<(Output, i32)> {
                         Position::Right => info.position.0 + info.size.0,
                         Position::Top => info.position.1,
                         Position::Bottom => info.position.1 + info.size.1,
+                        _ => unreachable!("{pos} is not an edge"),
                     },
                 )
             })
@@ -240,6 +252,8 @@ fn get_edges(outputs: &[Output], pos: Position) -> Vec<(Output, i32)> {
 }
 
 fn get_output_configuration(state: &State, pos: Position) -> Vec<Output> {
+    // a corner is triggered through its left / right edge
+    let pos = pos.edge();
     // get all output edges corresponding to the position
     let edges = get_edges(&state.outputs, pos);
     let opposite_edges = get_edges(&state.outputs, pos.opposite());

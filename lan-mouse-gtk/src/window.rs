@@ -228,7 +228,11 @@ impl Window {
                                         0 => Position::Left,
                                         1 => Position::Right,
                                         2 => Position::Top,
-                                        _ => Position::Bottom,
+                                        3 => Position::Bottom,
+                                        4 => Position::TopLeft,
+                                        5 => Position::TopRight,
+                                        6 => Position::BottomLeft,
+                                        _ => Position::BottomRight,
                                     };
                                     window.request(FrontendRequest::UpdatePosition(
                                         client.handle(),

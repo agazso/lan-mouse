@@ -64,6 +64,10 @@
 							<item>Right</item>
 							<item>Top</item>
 							<item>Bottom</item>
+							<item>Top Left Corner</item>
+							<item>Top Right Corner</item>
+							<item>Bottom Left Corner</item>
+							<item>Bottom Right Corner</item>
 						</items>
 					</object>
 				</property>

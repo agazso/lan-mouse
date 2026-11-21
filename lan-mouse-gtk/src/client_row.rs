@@ -86,6 +86,10 @@ impl ClientRow {
                 "right" => Some(1u32),
                 "top" => Some(2u32),
                 "bottom" => Some(3u32),
+                "top-left" => Some(4u32),
+                "top-right" => Some(5u32),
+                "bottom-left" => Some(6u32),
+                "bottom-right" => Some(7u32),
                 _ => Some(0u32),
             })
             .sync_create()

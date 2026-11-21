@@ -284,10 +284,22 @@ fn check_client_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
         return ret;
     };
 
-    /* check if a client is registered for the barrier */
-    if !CLIENTS.with_borrow(|clients| clients.contains(&pos)) {
+    /* check if a client is registered for the barrier: either for the edge that
+     * was crossed, or for a corner at the end of that edge that the cursor left through */
+    let client = CLIENTS.with_borrow(|clients| {
+        clients.get(&pos).copied().or_else(|| {
+            clients.iter().copied().find(|c| {
+                c.is_corner()
+                    && c.edge() == pos
+                    && DISPLAYS.with_borrow(|(displays, _)| {
+                        display_util::in_corner(prev_pos, displays, *c)
+                    })
+            })
+        })
+    });
+    let Some(pos) = client else {
         return ret;
-    }
+    };
 
     /* update active client and entry point */
     ACTIVE_CLIENT.replace(Some(pos));

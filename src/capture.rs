@@ -465,6 +465,10 @@ fn to_capture_pos(pos: lan_mouse_ipc::Position) -> input_capture::Position {
         lan_mouse_ipc::Position::Right => input_capture::Position::Right,
         lan_mouse_ipc::Position::Top => input_capture::Position::Top,
         lan_mouse_ipc::Position::Bottom => input_capture::Position::Bottom,
+        lan_mouse_ipc::Position::TopLeft => input_capture::Position::TopLeft,
+        lan_mouse_ipc::Position::TopRight => input_capture::Position::TopRight,
+        lan_mouse_ipc::Position::BottomLeft => input_capture::Position::BottomLeft,
+        lan_mouse_ipc::Position::BottomRight => input_capture::Position::BottomRight,
     }
 }
 
@@ -474,6 +478,14 @@ fn to_proto_pos(pos: input_capture::Position) -> lan_mouse_proto::Position {
         input_capture::Position::Right => lan_mouse_proto::Position::Right,
         input_capture::Position::Top => lan_mouse_proto::Position::Top,
         input_capture::Position::Bottom => lan_mouse_proto::Position::Bottom,
+        // The protocol only knows edges, and older peers reject unknown positions:
+        // a corner is announced as its left / right edge.
+        input_capture::Position::TopLeft | input_capture::Position::BottomLeft => {
+            lan_mouse_proto::Position::Left
+        }
+        input_capture::Position::TopRight | input_capture::Position::BottomRight => {
+            lan_mouse_proto::Position::Right
+        }
     }
 }
 

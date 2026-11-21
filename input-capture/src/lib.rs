@@ -52,12 +52,20 @@ impl Display for CaptureEvent {
     }
 }
 
+/// A corner position is the end of the left / right screen edge: the cursor has to
+/// cross that edge within this many (logical) pixels of the corner.
+pub const CORNER_SIZE: i32 = 10;
+
 #[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]
 pub enum Position {
     Left,
     Right,
     Top,
     Bottom,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 impl Position {
@@ -67,7 +75,40 @@ impl Position {
             Position::Right => Self::Left,
             Position::Top => Self::Bottom,
             Position::Bottom => Self::Top,
+            Position::TopLeft => Self::BottomRight,
+            Position::TopRight => Self::BottomLeft,
+            Position::BottomLeft => Self::TopRight,
+            Position::BottomRight => Self::TopLeft,
         }
+    }
+
+    /// The screen edges this position lies on: itself for an edge,
+    /// the two adjacent edges for a corner.
+    pub fn edges(&self) -> &'static [Position] {
+        match self {
+            Position::Left => &[Position::Left],
+            Position::Right => &[Position::Right],
+            Position::Top => &[Position::Top],
+            Position::Bottom => &[Position::Bottom],
+            Position::TopLeft => &[Position::Top, Position::Left],
+            Position::TopRight => &[Position::Top, Position::Right],
+            Position::BottomLeft => &[Position::Bottom, Position::Left],
+            Position::BottomRight => &[Position::Bottom, Position::Right],
+        }
+    }
+
+    /// The screen edge the cursor has to cross to trigger this position:
+    /// itself for an edge, the left / right edge for a corner.
+    pub fn edge(&self) -> Position {
+        match self {
+            Position::TopLeft | Position::BottomLeft => Position::Left,
+            Position::TopRight | Position::BottomRight => Position::Right,
+            edge => *edge,
+        }
+    }
+
+    pub fn is_corner(&self) -> bool {
+        self.edges().len() > 1
     }
 }
 
@@ -78,6 +119,10 @@ impl Display for Position {
             Position::Right => "right",
             Position::Top => "top",
             Position::Bottom => "bottom",
+            Position::TopLeft => "top-left",
+            Position::TopRight => "top-right",
+            Position::BottomLeft => "bottom-left",
+            Position::BottomRight => "bottom-right",
         };
         write!(f, "{pos}")
     }

@@ -59,13 +59,18 @@ pub enum IpcError {
 pub const DEFAULT_PORT: u16 = 4242;
 
 #[derive(Debug, Default, Eq, Hash, PartialEq, Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum Position {
     #[default]
     Left,
     Right,
     Top,
     Bottom,
+    /// corners: only the end of the left / right edge next to the corner
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 impl Position {
@@ -75,6 +80,10 @@ impl Position {
             Position::Right => Position::Left,
             Position::Top => Position::Bottom,
             Position::Bottom => Position::Top,
+            Position::TopLeft => Position::BottomRight,
+            Position::TopRight => Position::BottomLeft,
+            Position::BottomLeft => Position::TopRight,
+            Position::BottomRight => Position::TopLeft,
         }
     }
 }
@@ -94,6 +103,10 @@ impl FromStr for Position {
             "right" => Ok(Self::Right),
             "top" => Ok(Self::Top),
             "bottom" => Ok(Self::Bottom),
+            "top-left" => Ok(Self::TopLeft),
+            "top-right" => Ok(Self::TopRight),
+            "bottom-left" => Ok(Self::BottomLeft),
+            "bottom-right" => Ok(Self::BottomRight),
             _ => Err(PositionParseError { pos: s.into() }),
         }
     }
@@ -109,6 +122,10 @@ impl Display for Position {
                 Position::Right => "right",
                 Position::Top => "top",
                 Position::Bottom => "bottom",
+                Position::TopLeft => "top-left",
+                Position::TopRight => "top-right",
+                Position::BottomLeft => "bottom-left",
+                Position::BottomRight => "bottom-right",
             }
         )
     }
@@ -123,6 +140,10 @@ impl TryFrom<&str> for Position {
             "right" => Ok(Position::Right),
             "top" => Ok(Position::Top),
             "bottom" => Ok(Position::Bottom),
+            "top-left" => Ok(Position::TopLeft),
+            "top-right" => Ok(Position::TopRight),
+            "bottom-left" => Ok(Position::BottomLeft),
+            "bottom-right" => Ok(Position::BottomRight),
             _ => Err(()),
         }
     }

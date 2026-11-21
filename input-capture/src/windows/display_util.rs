@@ -1,6 +1,6 @@
 use windows::Win32::Foundation::RECT;
 
-use crate::Position;
+use crate::{CORNER_SIZE, Position};
 
 fn is_within_dp_region(point: (i32, i32), display: &RECT) -> bool {
     [
@@ -20,7 +20,28 @@ fn is_within_dp_boundary(point: (i32, i32), display: &RECT, pos: Position) -> bo
         Position::Right => display.right > x,
         Position::Top => display.top <= y,
         Position::Bottom => display.bottom > y,
+        corner => corner
+            .edges()
+            .iter()
+            .all(|&edge| is_within_dp_boundary(point, display, edge)),
     }
+}
+
+/// returns whether the given point, which must be on a display, is within
+/// `CORNER_SIZE` of the given corner of that display
+pub(crate) fn in_corner(point: (i32, i32), displays: &[RECT], corner: Position) -> bool {
+    let (x, y) = point;
+    let Some(d) = displays.iter().find(|&d| is_within_dp_region(point, d)) else {
+        return false;
+    };
+    corner.is_corner()
+        && corner.edges().iter().all(|edge| match edge {
+            Position::Left => x < d.left + CORNER_SIZE,
+            Position::Right => x >= d.right - CORNER_SIZE,
+            Position::Top => y < d.top + CORNER_SIZE,
+            Position::Bottom => y >= d.bottom - CORNER_SIZE,
+            _ => false,
+        })
 }
 
 /// returns whether the given position is within the display bounds with respect to the given

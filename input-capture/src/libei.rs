@@ -42,7 +42,7 @@ use input_event::Event;
 use crate::CaptureEvent;
 
 use super::{
-    Capture as LanMouseInputCapture, Position,
+    CORNER_SIZE, Capture as LanMouseInputCapture, Position,
     error::{CaptureError, LibeiCaptureCreationError},
 };
 
@@ -91,11 +91,27 @@ pub struct LibeiInputCapture {
 fn pos_to_barrier(r: &Region, pos: Position) -> (i32, i32, i32, i32) {
     let (x, y) = (r.x_offset(), r.y_offset());
     let (w, h) = (r.width() as i32, r.height() as i32);
+    barrier_for((x, y, w, h), pos)
+}
+
+/// An edge is a barrier along the whole edge. A corner is a short barrier: the
+/// `CORNER_SIZE` pixels of the left / right edge next to the corner.
+///
+/// A corner is deliberately not two barriers, one on each adjacent edge: a cursor
+/// pushed into the corner touches both, and mutter then activates the second barrier
+/// the moment the capture of the first one is released, so the capture can not be left.
+fn barrier_for((x, y, w, h): (i32, i32, i32, i32), pos: Position) -> (i32, i32, i32, i32) {
+    let c = CORNER_SIZE.min(h);
+    let (top, bottom) = (y, y + h - 1);
     match pos {
-        Position::Left => (x, y, x, y + h - 1),
-        Position::Right => (x + w, y, x + w, y + h - 1),
+        Position::Left => (x, top, x, bottom),
+        Position::Right => (x + w, top, x + w, bottom),
         Position::Top => (x, y, x + w - 1, y),
         Position::Bottom => (x, y + h, x + w - 1, y + h),
+        Position::TopLeft => (x, top, x, top + c - 1),
+        Position::TopRight => (x + w, top, x + w, top + c - 1),
+        Position::BottomLeft => (x, bottom - c + 1, x, bottom),
+        Position::BottomRight => (x + w, bottom - c + 1, x + w, bottom),
     }
 }
 
@@ -130,20 +146,14 @@ fn select_barriers(
     let mut barriers: Vec<ICBarrier> = vec![];
 
     for pos in clients {
-        let mut client_barriers = zones
-            .regions()
-            .iter()
-            .map(|r| {
-                let id = *next_barrier_id;
-                *next_barrier_id = next_barrier_id
-                    .checked_add(1)
-                    .expect("barrier id out of range");
-                let position = pos_to_barrier(r, *pos);
-                pos_for_barrier.insert(id, *pos);
-                ICBarrier::new(id, position)
-            })
-            .collect();
-        barriers.append(&mut client_barriers);
+        for r in zones.regions() {
+            let id = *next_barrier_id;
+            *next_barrier_id = next_barrier_id
+                .checked_add(1)
+                .expect("barrier id out of range");
+            pos_for_barrier.insert(id, *pos);
+            barriers.push(ICBarrier::new(id, pos_to_barrier(r, *pos)));
+        }
     }
     (barriers, pos_for_barrier)
 }
@@ -518,6 +528,8 @@ async fn release_capture(
         Position::Right => (-1., 0.),
         Position::Top => (0., 1.),
         Position::Bottom => (0., -1.),
+        Position::TopLeft | Position::BottomLeft => (1., 0.),
+        Position::TopRight | Position::BottomRight => (-1., 0.),
     };
     // release 1px to the right of the entered zone
     let cursor_position = (x as f64 + dx, y as f64 + dy);
@@ -545,13 +557,19 @@ fn distance_to_line(line: ((f32, f32), (f32, f32)), p: (f32, f32)) -> f32 {
     let ((x1, y1), (x2, y2)) = line;
     let (x0, y0) = p;
     /*
-     * we use the fact that for the triangle spanned by the line and p,
-     * the height of the triangle is the desired distance and can be calculated by
-     * h = 2A / b with b being the line_length and
+     * distance to the line segment, not to the infinite line through it:
+     * corner barriers only cover part of an edge, so two barriers can lie on the same line.
+     * t is the position of the closest point on the segment (0 = start, 1 = end).
      */
-    let double_triangle_area = ((y2 - y1) * x0 - (x2 - x1) * y0 + x2 * y1 - y2 * x1).abs();
-    let line_length = ((y2 - y1).powf(2.0) + (x2 - x1).powf(2.0)).sqrt();
-    let distance = double_triangle_area / line_length;
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    let length_squared = dx * dx + dy * dy;
+    let t = if length_squared == 0.0 {
+        0.0
+    } else {
+        (((x0 - x1) * dx + (y0 - y1) * dy) / length_squared).clamp(0.0, 1.0)
+    };
+    let (cx, cy) = (x1 + t * dx, y1 + t * dy);
+    let distance = ((x0 - cx).powf(2.0) + (y0 - cy).powf(2.0)).sqrt();
     log::debug!("distance to line({line:?}, {p:?}) = {distance}");
     distance
 }
@@ -665,5 +683,67 @@ impl Stream for LibeiInputCapture {
             },
             Poll::Pending => self.event_rx.poll_recv(cx).map(|e| e.map(Result::Ok)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // a 1920x1080 region at (100, 50)
+    const REGION: (i32, i32, i32, i32) = (100, 50, 1920, 1080);
+
+    #[test]
+    fn edge_is_a_full_length_barrier() {
+        assert_eq!(barrier_for(REGION, Position::Left), (100, 50, 100, 1129));
+        assert_eq!(barrier_for(REGION, Position::Right), (2020, 50, 2020, 1129));
+        assert_eq!(barrier_for(REGION, Position::Top), (100, 50, 2019, 50));
+        assert_eq!(
+            barrier_for(REGION, Position::Bottom),
+            (100, 1130, 2019, 1130)
+        );
+    }
+
+    #[test]
+    fn corner_is_the_end_of_a_side_edge() {
+        let c = CORNER_SIZE;
+        assert_eq!(
+            barrier_for(REGION, Position::TopLeft),
+            (100, 50, 100, 50 + c - 1)
+        );
+        assert_eq!(
+            barrier_for(REGION, Position::TopRight),
+            (2020, 50, 2020, 50 + c - 1)
+        );
+        assert_eq!(
+            barrier_for(REGION, Position::BottomLeft),
+            (100, 1130 - c, 100, 1129)
+        );
+        assert_eq!(
+            barrier_for(REGION, Position::BottomRight),
+            (2020, 1130 - c, 2020, 1129)
+        );
+    }
+
+    #[test]
+    fn corner_is_clamped_to_tiny_regions() {
+        assert_eq!(
+            barrier_for((0, 0, 4, 4), Position::BottomRight),
+            (4, 0, 4, 3)
+        );
+    }
+
+    #[test]
+    fn barriers_on_the_same_edge_are_told_apart() {
+        // the top-left and bottom-left corner barriers lie on the same line
+        let barriers: Vec<ICBarrier> = [Position::TopLeft, Position::BottomLeft]
+            .iter()
+            .zip(1u32..)
+            .map(|(pos, id)| {
+                ICBarrier::new(NonZeroU32::new(id).unwrap(), barrier_for(REGION, *pos))
+            })
+            .collect();
+        assert_eq!(find_corresponding_client(&barriers, (100., 53.)).get(), 1);
+        assert_eq!(find_corresponding_client(&barriers, (100., 1127.)).get(), 2);
     }
 }
