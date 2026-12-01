@@ -31,6 +31,10 @@ pub enum Position {
     Right,
     Top,
     Bottom,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 impl Display for Position {
@@ -40,6 +44,10 @@ impl Display for Position {
             Position::Right => "right",
             Position::Top => "top",
             Position::Bottom => "bottom",
+            Position::TopLeft => "top-left",
+            Position::TopRight => "top-right",
+            Position::BottomLeft => "bottom-left",
+            Position::BottomRight => "bottom-right",
         };
         write!(f, "{pos}")
     }
@@ -72,7 +80,14 @@ pub enum ProtoEvent {
     /// recognize the event type silently skip it per the
     /// forward-compat handling in the receive loop.
     Hello { commit: [u8; 8] },
+    /// Optional protocol features the sending peer understands (bitmask of
+    /// `FEATURE_*`). Sent by the listen side after its [`ProtoEvent::Hello`]
+    /// reply. A peer that never sends it supports none of them.
+    Features(u8),
 }
+
+/// the peer understands the corner values of [`Position`] in [`ProtoEvent::Enter`]
+pub const FEATURE_CORNERS: u8 = 1;
 
 impl Display for ProtoEvent {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -93,6 +108,7 @@ impl Display for ProtoEvent {
                 let s = std::str::from_utf8(commit).unwrap_or("????????");
                 write!(f, "Hello({s})")
             }
+            ProtoEvent::Features(features) => write!(f, "Features({features:#04x})"),
         }
     }
 }
@@ -112,6 +128,7 @@ pub enum EventType {
     Leave,
     Ack,
     Hello,
+    Features,
 }
 
 impl ProtoEvent {
@@ -135,6 +152,7 @@ impl ProtoEvent {
             ProtoEvent::Leave(_) => EventType::Leave,
             ProtoEvent::Ack(_) => EventType::Ack,
             ProtoEvent::Hello { .. } => EventType::Hello,
+            ProtoEvent::Features(_) => EventType::Features,
         }
     }
 }
@@ -196,6 +214,7 @@ impl TryFrom<[u8; MAX_EVENT_SIZE]> for ProtoEvent {
                 }
                 Ok(Self::Hello { commit })
             }
+            EventType::Features => Ok(Self::Features(decode_u8(&mut buf)?)),
         }
     }
 }
@@ -265,6 +284,7 @@ impl From<ProtoEvent> for ([u8; MAX_EVENT_SIZE], usize) {
                         encode_u8(buf, len, *b);
                     }
                 }
+                ProtoEvent::Features(features) => encode_u8(buf, len, features),
             }
         }
         (buf, len)
@@ -307,3 +327,32 @@ encode_impl!(u8);
 encode_impl!(u32);
 encode_impl!(i32);
 encode_impl!(f64);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enter_roundtrips_every_position() {
+        for raw in 0u8..8 {
+            let pos = Position::try_from(raw).expect("valid position");
+            let (buf, _): ([u8; MAX_EVENT_SIZE], usize) = ProtoEvent::Enter(pos).into();
+            match ProtoEvent::try_from(buf).expect("decodes") {
+                ProtoEvent::Enter(p) => assert_eq!(p as u8, raw),
+                e => panic!("unexpected event {e}"),
+            }
+        }
+        assert!(Position::try_from(8u8).is_err());
+    }
+
+    #[test]
+    fn features_roundtrip() {
+        let (buf, len): ([u8; MAX_EVENT_SIZE], usize) =
+            ProtoEvent::Features(FEATURE_CORNERS).into();
+        assert_eq!(len, 2);
+        assert!(matches!(
+            ProtoEvent::try_from(buf),
+            Ok(ProtoEvent::Features(FEATURE_CORNERS))
+        ));
+    }
+}

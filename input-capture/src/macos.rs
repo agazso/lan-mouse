@@ -1,4 +1,6 @@
-use super::{Capture, CaptureError, CaptureEvent, Position, error::MacosCaptureCreationError};
+use super::{
+    CORNER_SIZE, Capture, CaptureError, CaptureEvent, Position, error::MacosCaptureCreationError,
+};
 use async_trait::async_trait;
 use bitflags::bitflags;
 use core_foundation::{
@@ -88,12 +90,27 @@ impl InputCaptureState {
         let relative_x = event.get_double_value_field(EventField::MOUSE_EVENT_DELTA_X);
         let relative_y = event.get_double_value_field(EventField::MOUSE_EVENT_DELTA_Y);
 
+        let (x, y) = (location.x + relative_x, location.y + relative_y);
+        let corner = CORNER_SIZE as f64;
+        let (xmin, xmax) = (self.bounds.xmin, self.bounds.xmax);
+        let (ymin, ymax) = (self.bounds.ymin, self.bounds.ymax);
+        // which edges were crossed, and whether that happened next to a corner
+        let (left, right, top, bottom) = (x <= xmin, x >= xmax, y <= ymin, y >= ymax);
+        let (near_top, near_bottom) = (y < ymin + corner, y >= ymax - corner);
+
         for &position in self.active_clients.iter() {
-            if (position == Position::Left && (location.x + relative_x) <= self.bounds.xmin)
-                || (position == Position::Right && (location.x + relative_x) >= self.bounds.xmax)
-                || (position == Position::Top && (location.y + relative_y) <= self.bounds.ymin)
-                || (position == Position::Bottom && (location.y + relative_y) >= self.bounds.ymax)
-            {
+            // a corner is crossed through its left / right edge, close to the corner
+            let crossed = match position {
+                Position::Left => left,
+                Position::Right => right,
+                Position::Top => top,
+                Position::Bottom => bottom,
+                Position::TopLeft => left && near_top,
+                Position::TopRight => right && near_top,
+                Position::BottomLeft => left && near_bottom,
+                Position::BottomRight => right && near_bottom,
+            };
+            if crossed {
                 log::debug!("Crossed barrier into position: {position:?}");
                 return Some(position);
             }
@@ -122,11 +139,12 @@ impl InputCaptureState {
         let mut location = event.location();
         let edge_offset = 1.0;
         // move cursor location to display bounds
-        match position {
+        match position.edge() {
             Position::Left => location.x = self.bounds.xmin + edge_offset,
             Position::Right => location.x = self.bounds.xmax - edge_offset,
             Position::Top => location.y = self.bounds.ymin + edge_offset,
             Position::Bottom => location.y = self.bounds.ymax - edge_offset,
+            _ => {}
         };
         self.enter_position = Some(location);
         self.reset_cursor()

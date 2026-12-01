@@ -402,7 +402,7 @@ port = 4242
 
 # define a client on the right side with host name "iridium"
 [[clients]]
-# position (left | right | top | bottom)
+# position (left | right | top | bottom | top-left | top-right | bottom-left | bottom-right)
 position = "right"
 # hostname
 hostname = "iridium"
@@ -423,7 +423,12 @@ ips = ["192.168.178.189", "192.168.178.172"]
 port = 4242
 ```
 
-Where `left` can be either `left`, `right`, `top` or `bottom`.
+Where `left` can be either `left`, `right`, `top` or `bottom`, or one of the corners
+`top-left`, `top-right`, `bottom-left` or `bottom-right`.
+With a corner, the cursor only moves to the other device when it is pushed across the left / right
+screen edge within 10 pixels of that corner, so the rest of the edge keeps working as usual.
+The other device hands the cursor back in the opposite corner (`top-left` ↔ `bottom-right`), which
+needs this version on both devices.
 
 ## Roadmap
 - [x] Graphical frontend (gtk + libadwaita)

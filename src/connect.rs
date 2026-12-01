@@ -120,6 +120,11 @@ impl LanMouseConnection {
         self.recv_rx.recv().await.expect("channel closed")
     }
 
+    /// whether the peer of this client announced the given `lan_mouse_proto::FEATURE_*`
+    pub(crate) fn peer_supports(&self, handle: ClientHandle, feature: u8) -> bool {
+        self.client_manager.peer_supports(handle, feature)
+    }
+
     pub(crate) async fn send(
         &self,
         event: ProtoEvent,
@@ -281,6 +286,9 @@ async fn receive_loop(
                     ProtoEvent::Hello { commit } => {
                         client_manager.set_peer_commit(handle, Some(commit));
                     }
+                    ProtoEvent::Features(features) => {
+                        client_manager.set_peer_features(handle, Some(features));
+                    }
                     event => tx.send((handle, event)).expect("channel closed"),
                 }
             }
@@ -305,6 +313,7 @@ async fn disconnect(
     conns.lock().await.remove(&addr);
     client_manager.set_active_addr(handle, None);
     client_manager.set_peer_commit(handle, None);
+    client_manager.set_peer_features(handle, None);
     let active: Vec<SocketAddr> = conns.lock().await.keys().copied().collect();
     log::info!("active connections: {active:?}");
 }

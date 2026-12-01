@@ -9,7 +9,7 @@ use input_capture::{
     CaptureError, CaptureEvent, CaptureHandle, InputCapture, InputCaptureError, Position,
 };
 use input_event::{Event, KeyboardEvent, scancode};
-use lan_mouse_proto::ProtoEvent;
+use lan_mouse_proto::{FEATURE_CORNERS, ProtoEvent};
 use local_channel::mpsc::{Receiver, Sender, channel};
 use tokio::task::{JoinHandle, spawn_local};
 use tokio_util::sync::CancellationToken;
@@ -371,7 +371,13 @@ impl CaptureTask {
                 .expect("channel closed");
         }
 
-        let opposite_pos = to_proto_pos(self.get_pos(handle).opposite());
+        let mut opposite_pos = self.get_pos(handle).opposite();
+        // a peer that did not announce corner support cannot decode a corner:
+        // fall back to the edge the corner is triggered through
+        if !self.conn.peer_supports(handle, FEATURE_CORNERS) {
+            opposite_pos = opposite_pos.edge();
+        }
+        let opposite_pos = to_proto_pos(opposite_pos);
 
         let event = match event {
             CaptureEvent::Begin => ProtoEvent::Enter(opposite_pos),
@@ -465,6 +471,10 @@ fn to_capture_pos(pos: lan_mouse_ipc::Position) -> input_capture::Position {
         lan_mouse_ipc::Position::Right => input_capture::Position::Right,
         lan_mouse_ipc::Position::Top => input_capture::Position::Top,
         lan_mouse_ipc::Position::Bottom => input_capture::Position::Bottom,
+        lan_mouse_ipc::Position::TopLeft => input_capture::Position::TopLeft,
+        lan_mouse_ipc::Position::TopRight => input_capture::Position::TopRight,
+        lan_mouse_ipc::Position::BottomLeft => input_capture::Position::BottomLeft,
+        lan_mouse_ipc::Position::BottomRight => input_capture::Position::BottomRight,
     }
 }
 
@@ -474,6 +484,10 @@ fn to_proto_pos(pos: input_capture::Position) -> lan_mouse_proto::Position {
         input_capture::Position::Right => lan_mouse_proto::Position::Right,
         input_capture::Position::Top => lan_mouse_proto::Position::Top,
         input_capture::Position::Bottom => lan_mouse_proto::Position::Bottom,
+        input_capture::Position::TopLeft => lan_mouse_proto::Position::TopLeft,
+        input_capture::Position::TopRight => lan_mouse_proto::Position::TopRight,
+        input_capture::Position::BottomLeft => lan_mouse_proto::Position::BottomLeft,
+        input_capture::Position::BottomRight => lan_mouse_proto::Position::BottomRight,
     }
 }
 

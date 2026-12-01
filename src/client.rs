@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     net::{IpAddr, SocketAddr},
     rc::Rc,
 };
@@ -14,6 +14,8 @@ use crate::config::ConfigClient;
 #[derive(Clone, Default)]
 pub struct ClientManager {
     clients: Rc<RefCell<Slab<(ClientConfig, ClientState)>>>,
+    /// protocol features announced by the peer of each connected client
+    peer_features: Rc<RefCell<HashMap<ClientHandle, u8>>>,
 }
 
 impl ClientManager {
@@ -302,6 +304,18 @@ impl ClientManager {
         if let Some((_, s)) = self.clients.borrow_mut().get_mut(handle as usize) {
             s.peer_commit = commit;
         }
+    }
+
+    /// `None`: the connection closed
+    pub(crate) fn set_peer_features(&self, handle: ClientHandle, features: Option<u8>) {
+        match features {
+            Some(f) => self.peer_features.borrow_mut().insert(handle, f),
+            None => self.peer_features.borrow_mut().remove(&handle),
+        };
+    }
+
+    pub(crate) fn peer_supports(&self, handle: ClientHandle, feature: u8) -> bool {
+        (self.peer_features.borrow().get(&handle).copied()).is_some_and(|f| f & feature != 0)
     }
 
     pub(crate) fn active_addr(&self, handle: ClientHandle) -> Option<SocketAddr> {
