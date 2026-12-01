@@ -416,6 +416,10 @@ fn to_ipc_pos(pos: Position) -> lan_mouse_ipc::Position {
         Position::Right => lan_mouse_ipc::Position::Right,
         Position::Top => lan_mouse_ipc::Position::Top,
         Position::Bottom => lan_mouse_ipc::Position::Bottom,
+        Position::TopLeft => lan_mouse_ipc::Position::TopLeft,
+        Position::TopRight => lan_mouse_ipc::Position::TopRight,
+        Position::BottomLeft => lan_mouse_ipc::Position::BottomLeft,
+        Position::BottomRight => lan_mouse_ipc::Position::BottomRight,
     }
 }
 

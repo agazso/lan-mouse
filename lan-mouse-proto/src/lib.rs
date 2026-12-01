@@ -31,6 +31,10 @@ pub enum Position {
     Right,
     Top,
     Bottom,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 impl Display for Position {
@@ -40,6 +44,10 @@ impl Display for Position {
             Position::Right => "right",
             Position::Top => "top",
             Position::Bottom => "bottom",
+            Position::TopLeft => "top-left",
+            Position::TopRight => "top-right",
+            Position::BottomLeft => "bottom-left",
+            Position::BottomRight => "bottom-right",
         };
         write!(f, "{pos}")
     }
@@ -307,3 +315,21 @@ encode_impl!(u8);
 encode_impl!(u32);
 encode_impl!(i32);
 encode_impl!(f64);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enter_roundtrips_every_position() {
+        for raw in 0u8..8 {
+            let pos = Position::try_from(raw).expect("valid position");
+            let (buf, _): ([u8; MAX_EVENT_SIZE], usize) = ProtoEvent::Enter(pos).into();
+            match ProtoEvent::try_from(buf).expect("decodes") {
+                ProtoEvent::Enter(p) => assert_eq!(p as u8, raw),
+                e => panic!("unexpected event {e}"),
+            }
+        }
+        assert!(Position::try_from(8u8).is_err());
+    }
+}

@@ -427,6 +427,8 @@ Where `left` can be either `left`, `right`, `top` or `bottom`, or one of the cor
 `top-left`, `top-right`, `bottom-left` or `bottom-right`.
 With a corner, the cursor only moves to the other device when it is pushed across the left / right
 screen edge within 10 pixels of that corner, so the rest of the edge keeps working as usual.
+The other device hands the cursor back in the opposite corner (`top-left` ↔ `bottom-right`), which
+needs this version on both devices.
 
 ## Roadmap
 - [x] Graphical frontend (gtk + libadwaita)
